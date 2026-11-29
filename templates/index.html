@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KulkasPintar — Asisten Dapur & Resep Anti Mubazir</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#hero" class="brand">
+        <span class="brand-dot"></span>
+        <span>Kulkas<strong>Pintar</strong></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#pantry-section">Isi Kulkas</a>
+        <a href="#recipes-section">Rekomendasi Resep</a>
+        <a href="#planner-section">Menu 7 Hari</a>
+        <a href="#chef-section">Tanya Koki AI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="hero" class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">Smart Kitchen & Anti-Food Waste</span>
+          <h1 class="hero-title" data-split-words>
+            Masak Cerdas dari Isi Kulkas Sebelum Bahan Terbuang.
+          </h1>
+          <p class="hero-desc">
+            Pantau hitung mundur kesegaran bahan otomatis, dapatkan rekomendasi resep yang memprioritaskan stok hampir basi, dan konsultasi bumbu pengganti dengan Koki AI.
+          </p>
+
+          <div class="status-strip" id="status-strip">
+            <div class="stat-pill yellow">
+              <strong id="count-yellow">0</strong>
+              <span>Segera Olah (Kuning)</span>
+            </div>
+            <div class="stat-pill green">
+              <strong id="count-green">0</strong>
+              <span>Masih Segar (Hijau)</span>
+            </div>
+            <div class="stat-pill red">
+              <strong id="count-red">0</strong>
+              <span>Kedaluwarsa (Merah)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-box anim-card">
+          <h3>Coba Cepat Tanpa Simpan Stok</h3>
+          <p class="muted">Ketik bahan yang ada di depan mata (pisahkan dengan koma):</p>
+          <form id="quick-form" class="quick-form">
+            <input
+              type="text"
+              id="quick-input"
+              placeholder="Contoh: tahu, telur, kecap manis, kol"
+              required
+            />
+            <button type="submit" class="btn btn-primary">Cari Ide</button>
+          </form>
+          <div id="quick-results" class="quick-results"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pantry-section" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Inventaris & FEFO Tracker</span>
+            <h2 class="section-title" data-split-words>Pemantau Kesegaran Stok Kulkas</h2>
+          </div>
+        </div>
+
+        <form id="pantry-form" class="pantry-form anim-card">
+          <input type="text" id="p-name" placeholder="Nama bahan (mis. Tahu Putih)" required />
+          <input type="number" id="p-qty" step="0.1" min="0.1" value="1" placeholder="Jumlah" required />
+          <input type="text" id="p-unit" value="pcs" placeholder="Satuan (butir/ikat/kg)" required />
+          <select id="p-category">
+            <option value="Umum">Kategori: Umum</option>
+            <option value="Protein">Protein</option>
+            <option value="Sayur">Sayur</option>
+            <option value="Bumbu">Bumbu</option>
+            <option value="Sembako">Sembako</option>
+          </select>
+          <input type="number" id="p-days" min="1" max="365" value="7" title="Estimasi tahan (hari)" placeholder="Tahan (hari)" required />
+          <button type="submit" class="btn btn-primary">+ Tambah Bahan</button>
+        </form>
+
+        <div id="pantry-grid" class="card-grid pantry-grid"></div>
+      </div>
+    </section>
+
+    <section id="recipes-section" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">TF-IDF + K-Means Clustering</span>
+            <h2 class="section-title" data-split-words>Rekomendasi Resep Prioritas Bahan Kuning</h2>
+          </div>
+          <div class="filter-pills" id="cluster-filters">
+            <button class="pill active" data-cluster="">Semua Menu</button>
+            <button class="pill" data-cluster="Masakan Kilat">Masakan Kilat (&le;15m)</button>
+            <button class="pill" data-cluster="Menu Sederhana">Menu Sederhana</button>
+            <button class="pill" data-cluster="Menu Lengkap">Menu Lengkap</button>
+          </div>
+        </div>
+
+        <div id="recipes-grid" class="card-grid recipes-grid"></div>
+      </div>
+    </section>
+
+    <section id="planner-section" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Perencana Mingguan</span>
+            <h2 class="section-title" data-split-words>Jadwal Menu 7 Hari & Daftar Belanja</h2>
+          </div>
+          <div class="planner-controls">
+            <select id="plan-mode">
+              <option value="from_pantry">Sesuaikan Isi Kulkas</option>
+              <option value="for_shopping">Variasi Menu Baru</option>
+            </select>
+            <select id="plan-cluster">
+              <option value="">Semua Kategori Menu</option>
+              <option value="Masakan Kilat">Masakan Kilat</option>
+              <option value="Menu Sederhana">Menu Sederhana</option>
+              <option value="Menu Lengkap">Menu Lengkap</option>
+            </select>
+            <button id="refresh-plan-btn" class="btn btn-outline">Acak Ulang Jadwal</button>
+          </div>
+        </div>
+
+        <div class="planner-layout">
+          <div id="weekly-days" class="weekly-days"></div>
+          <aside class="shopping-card anim-card">
+            <h3>Daftar Belanja Pelengkap</h3>
+            <p class="muted">Centang item yang sudah dibeli. Bumbu dasar, catatan resep & duplikat otomatis disaring.</p>
+            <ul id="shopping-list" class="shopping-list"></ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="chef-section" class="section section-alt">
+      <div class="container chef-layout">
+        <div class="chef-intro">
+          <span class="eyebrow">Hybrid Rule-Based + Gemini AI</span>
+          <h2 class="section-title" data-split-words>Asisten Koki Pribadi di Dapurmu</h2>
+          <p class="muted">
+            Gunakan perintah cepat untuk mencatat belanja atau mengecek stok hampir habis, atau tanya bebas seputar substitusi bumbu yang kebetulan habis di rumah.
+          </p>
+          <div class="prompt-chips">
+            <button type="button" class="chip" data-prompt="Bahan apa yang hampir habis?">Bahan apa yang hampir habis?</button>
+            <button type="button" class="chip" data-prompt="Catat beli telur 1 kilo tahan 10 hari">Catat beli telur 1 kilo</button>
+            <button type="button" class="chip" data-prompt="Buatkan menu seminggu">Buatkan menu seminggu</button>
+            <button type="button" class="chip" data-prompt="Kalau tidak ada kecap manis, gantinya apa yang cocok?">Substitusi kecap manis?</button>
+          </div>
+        </div>
+
+        <div class="chat-panel anim-card">
+          <div id="chat-messages" class="chat-messages">
+            <div class="msg bot">
+              <span class="msg-badge">Koki Pintar</span>
+              <p>Halo! Mau catat belanja baru, cek bahan yang hampir kedaluwarsa, atau cari ide masak dari isi kulkas hari ini?</p>
+            </div>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input type="text" id="chat-input" placeholder="Ketik perintah atau pertanyaan masak..." required />
+            <button type="submit" class="btn btn-primary">Kirim</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="recipe-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-close-bg"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="modal-cluster" class="badge"></span>
+          <h3 id="modal-title"></h3>
+        </div>
+        <button id="modal-close-btn" class="icon-btn" aria-label="Tutup">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="modal-done-btn" class="btn btn-outline">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
