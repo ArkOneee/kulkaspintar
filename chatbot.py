@@ -1,3 +1,4 @@
+from recommender import recommend_from_pantry, recommend_from_text
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime
 from functools import lru_cache
@@ -8,17 +9,17 @@ import re
 from database import get_connection
 from pantry import add_item, list_pantry
 from planner import plan_from_pantry
-from recommender import recommend_from_pantry
 
 log = logging.getLogger(__name__)
 
 ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-PRIMARY_MODEL = "gemini-3.8-flash"
+PRIMARY_MODEL = "gemini-3.6-flash"
+FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash")
+LLM_TIMEOUT_SECS = 20.0
 SKIP_MODEL_TAGS = (
     "image", "audio", "tts", "embed", "live", "veo", "imagen", "robotics",
     "omni", "transcribe", "computer",
 )
-LLM_TIMEOUT_SECS = 8.0
 RETRY_ERRORS = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "404", "NOT_FOUND")
 UNITS = (
     "butir|buah|ikat|kg|kilo|gram|gr|ons|liter|ml|"
@@ -185,6 +186,23 @@ def _save_chat(session_id, sender, message, route="rule_based"):
             (session_id, sender, message, route, now),
         )
 
+def _local_fallback(user_message, reason=""):
+    low = user_message.lower()
+    if SUB_RE.search(low):
+        for bahan, ganti in SUBSTITUTES.items():
+            if bahan in low:
+                return f"Sebagai pengganti {bahan}, kamu bisa pakai {ganti}."
+        return (
+            "Gunakan bahan atau bumbu lain di kulkas yang punya fungsi mirip "
+            "(misalnya tahu/tempe untuk protein, atau kecap asin/kaldu untuk rasa gurih)."
+        )
+
+    note = f"\n\n(Info Gemini: {reason})" if reason else ""
+    recs = recommend_from_pantry(limit=3)
+    if recs:
+        menu = ", ".join(f"{r['title']} ({r['match_percent']}%)" for r in recs)
+        return f"Dari stok kulkasmu sekarang, menu terdekat yang bisa dimasak: {menu}.{note}"
+    return f"Server AI sedang tidak tersedia sementara. Coba 'cek kulkas' atau 'catat [bahan]'.{note}"
 
 def _kitchen_context():
     """Menyusun konteks stok kulkas & rekomendasi menu untuk Gemini."""
@@ -202,43 +220,29 @@ def _kitchen_context():
     )
 
 
-def _local_fallback(user_message):
-    """Cadangan lokal jika server Gemini sedang penuh atau lambat."""
-    low = user_message.lower()
-    for bahan, ganti in SUBSTITUTES.items():
-        if bahan in low:
-            return f"Sebagai pengganti {bahan}, kamu bisa pakai {ganti}."
-    if SUB_RE.search(low):
-        return (
-            "Gunakan bahan atau bumbu lain di kulkas yang punya fungsi mirip "
-            "(misalnya tahu/tempe untuk protein, atau kecap asin/kaldu untuk rasa gurih)."
-        )
-    recs = recommend_from_pantry(limit=3)
-    if recs:
-        menu = ", ".join(f"{r['title']} ({r['match_percent']}%)" for r in recs)
-        return f"Dari stok kulkasmu sekarang, menu terdekat yang bisa dimasak: {menu}."
-    return "Server AI sedang sibuk sementara. Coba 'cek kulkas' atau 'catat [bahan]'."
-
 
 @lru_cache(maxsize=1)
 def _discover_fallbacks(api_key, primary):
     """Mencari model teks Gemini aktif di akun (di-cache agar cukup sekali)."""
     from google import genai
 
-    client = genai.Client(api_key=api_key)
-    usable = []
-    for m in client.models.list():
-        name = (m.name or "").replace("models/", "")
-        actions = m.supported_actions or []
-        if (
-            "generateContent" in actions
-            and name.startswith("gemini-")
-            and "flash" in name
-            and name != primary
-            and not any(t in name for t in SKIP_MODEL_TAGS)
-        ):
-            usable.append(name)
-    return tuple(sorted(usable, reverse=True)[:2])
+    try:
+        client = genai.Client(api_key=api_key)
+        usable = []
+        for m in client.models.list():
+            name = (m.name or "").replace("models/", "")
+            actions = m.supported_actions or []
+            if (
+                "generateContent" in actions
+                and name.startswith("gemini-")
+                and "flash" in name
+                and name != primary
+                and not any(t in name for t in SKIP_MODEL_TAGS)
+            ):
+                usable.append(name)
+        return tuple(sorted(usable, reverse=True)[:2])
+    except Exception:
+        return ()
 
 
 def _generate_with_timeout(client, model, contents, config):
@@ -281,13 +285,14 @@ def _ask_gemini(user_message, history=None):
         return hint, "local_fallback"
 
     primary = os.getenv("LLM_MODEL", PRIMARY_MODEL).strip() or PRIMARY_MODEL
-    models = [primary]
+    models = [primary, *(m for m in FALLBACK_MODELS if m != primary)]
+    last_err = "" 
     try:
         client = genai.Client(api_key=api_key)
         cfg_kwargs = {
             "system_instruction": _kitchen_context(),
             "temperature": 0.6,
-            "max_output_tokens": 220,
+            "max_output_tokens": 500,
         }
         if hasattr(types, "ThinkingConfig"):
             cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
@@ -301,11 +306,13 @@ def _ask_gemini(user_message, history=None):
             try:
                 resp = _generate_with_timeout(client, model, contents, config)
             except FutureTimeout:
+                last_err = f"timeout ({model})"
                 log.warning("Model %s timeout > %.1fs", model, LLM_TIMEOUT_SECS)
                 if idx == 1:
                     models.extend(_discover_fallbacks(api_key, primary))
                 continue
             except Exception as err:
+                last_err = str(err).splitlines()[0][:110]
                 log.warning("Model %s gagal: %s", model, err)
                 if "thinking" in str(err).lower() and "thinking_config" in cfg_kwargs:
                     cfg_kwargs.pop("thinking_config", None)
@@ -321,7 +328,7 @@ def _ask_gemini(user_message, history=None):
                 return resp.text.strip(), "gemini"
     except Exception as err:
         log.warning("Gemini tidak bisa dipakai: %s", err)
-    return _local_fallback(user_message), "local_fallback"
+    return _local_fallback(user_message, last_err), "local_fallback"
 
 
 def ask_chef(message, session_id=None):
